@@ -1,0 +1,22 @@
+<view xmlns="http://jmix.io/schema/flowui/view"
+      title="msg://com.company.vzvod.view.raport/shiftResultsRaportView.title">
+
+    <layout spacing="true" padding="true" width="480px">
+
+        <comboBox id="commanderComboBox"
+                  label="msg://com.company.vzvod.view.raport/shiftResultsRaportView.commanderComboBox.label"
+                  width="100%"/>
+
+        <checkbox id="allRoutesCheckBox"
+                  label="msg://com.company.vzvod.view.raport/shiftResultsRaportView.allRoutesCheckBox.label"
+                  value="true"/>
+
+        <multiSelectComboBox id="routesComboBox"
+                             label="msg://com.company.vzvod.view.raport/shiftResultsRaportView.routesComboBox.label"
+                             width="100%"/>
+
+        <button id="printBtn"
+                text="msg://com.company.vzvod.view.raport/shiftResultsRaportView.printBtn.text"
+                themeNames="primary"/>
+    </layout>
+</view>

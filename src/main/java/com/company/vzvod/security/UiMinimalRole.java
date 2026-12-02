@@ -17,7 +17,8 @@ public interface UiMinimalRole extends UiMinimalPolicies {
             "CompensatoryTimeRaportView",
             "DailyShiftRaportView",
             "ShiftTransferRaportView",
-            "FinancialAssistanceRaportView"
+            "FinancialAssistanceRaportView",
+            "ShiftResultsRaportView"
     })
     void main();
 

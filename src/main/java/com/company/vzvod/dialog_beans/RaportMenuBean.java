@@ -4,6 +4,7 @@ import com.company.vzvod.view.raport.CompensatoryTimeRaportView;
 import com.company.vzvod.view.raport.DailyShiftRaportView;
 import com.company.vzvod.view.raport.FinancialAssistanceRaportView;
 import com.company.vzvod.view.raport.ServiceBookSupplementView;
+import com.company.vzvod.view.raport.ShiftResultsRaportView;
 import com.company.vzvod.view.raport.ShiftTransferRaportView;
 import io.jmix.flowui.DialogWindows;
 import io.jmix.flowui.component.UiComponentUtils;
@@ -54,6 +55,14 @@ public class RaportMenuBean {
 
         dialogWindows
                 .view(currentView, ServiceBookSupplementView.class)
+                .open();
+    }
+
+    public void openShiftResultsRaport() {
+        View<?> currentView = UiComponentUtils.getCurrentView();
+
+        dialogWindows
+                .view(currentView, ShiftResultsRaportView.class)
                 .open();
     }
 }

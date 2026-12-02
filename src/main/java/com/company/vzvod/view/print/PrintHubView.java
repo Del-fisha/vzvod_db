@@ -75,6 +75,15 @@ public class PrintHubView extends StandardView {
         );
         serviceBook.addCardClickListener(() -> raportMenuBean.openServiceBookSupplement());
         printWidgetsSlot.add(serviceBook);
+
+        HomeCard shiftResults = new HomeCard(
+                "Результаты сегодняшней смены (beta)",
+                "(Рапорт о проделанной работе по нарядам сегодняшней смены)",
+                "Открыть",
+                "var(--lumo-primary-color)"
+        );
+        shiftResults.addCardClickListener(() -> raportMenuBean.openShiftResultsRaport());
+        printWidgetsSlot.add(shiftResults);
     }
 
     @Tag("article")
