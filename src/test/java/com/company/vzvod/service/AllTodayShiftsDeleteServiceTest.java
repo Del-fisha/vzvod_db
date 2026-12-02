@@ -4,7 +4,9 @@ import com.company.vzvod.entity.AdministrativeViolation;
 import com.company.vzvod.entity.AllTodayShifts;
 import com.company.vzvod.entity.ArticleOfAdministrative;
 import com.company.vzvod.entity.CriminalViolation;
+import com.company.vzvod.entity.DayShiftIndicator;
 import com.company.vzvod.entity.Dep;
+import com.company.vzvod.entity.EmployeeShiftIndicator;
 import com.company.vzvod.entity.Impact;
 import com.company.vzvod.entity.NumberOfShift;
 import com.company.vzvod.entity.RouteCheck;
@@ -102,15 +104,16 @@ class AllTodayShiftsDeleteServiceTest {
     }
 
     @Test
-    @DisplayName("После удаления последней смены дня строка AllTodayShifts удаляется")
-    void deleteShifts_removesDayWhenNoShiftsRemain() {
+    @DisplayName("После удаления последней смены дня строка общей смены остаётся")
+    void deleteShifts_keepsDayWhenNoShiftsRemain() {
         Shift only = createShift(day, Dep.FIRST, NumberOfShift._28);
         AllTodayShifts dayRow = syncService.ensureExists(day, Dep.FIRST);
         UUID dayId = dayRow.getId();
 
         deleteService.deleteShifts(List.of(only));
 
-        assertTrue(dataManager.load(AllTodayShifts.class).id(dayId).optional().isEmpty());
+        assertTrue(dataManager.load(AllTodayShifts.class).id(dayId).optional().isPresent());
+        assertTrue(dataManager.load(Shift.class).id(only.getId()).optional().isEmpty());
     }
 
     @Test
@@ -156,7 +159,7 @@ class AllTodayShiftsDeleteServiceTest {
 
         assertTrue(dataManager.load(Shift.class).id(shiftId).optional().isEmpty());
         assertTrue(dataManager.load(RouteCheck.class).id(checkId).optional().isEmpty());
-        assertTrue(dataManager.load(AllTodayShifts.class).id(dayId).optional().isEmpty());
+        assertTrue(dataManager.load(AllTodayShifts.class).id(dayId).optional().isPresent());
     }
 
     private Shift createShift(LocalDate date, Dep department, NumberOfShift number) {
@@ -207,6 +210,11 @@ class AllTodayShiftsDeleteServiceTest {
                     .parameter("id", shift.getId())
                     .list()
                     .forEach(dataManager::remove);
+            dataManager.load(EmployeeShiftIndicator.class)
+                    .query("select e from EmployeeShiftIndicator e where e.shift.id = :id")
+                    .parameter("id", shift.getId())
+                    .list()
+                    .forEach(dataManager::remove);
             dataManager.remove(shift);
         }
 
@@ -214,6 +222,13 @@ class AllTodayShiftsDeleteServiceTest {
                 .query("select e from AllTodayShifts e where e.date = :date")
                 .parameter("date", day)
                 .list();
-        days.forEach(dataManager::remove);
+        for (AllTodayShifts dayRow : days) {
+            dataManager.load(DayShiftIndicator.class)
+                    .query("select e from DayShiftIndicator e where e.dayShift.id = :id")
+                    .parameter("id", dayRow.getId())
+                    .list()
+                    .forEach(dataManager::remove);
+            dataManager.remove(dayRow);
+        }
     }
 }

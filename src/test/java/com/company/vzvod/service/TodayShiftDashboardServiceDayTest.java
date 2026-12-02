@@ -2,6 +2,7 @@ package com.company.vzvod.service;
 
 import com.company.vzvod.dashboard.todayshift.TodayShiftDashboardSnapshot;
 import com.company.vzvod.entity.Dep;
+import com.company.vzvod.entity.EmployeeShiftIndicator;
 import com.company.vzvod.entity.NumberOfShift;
 import com.company.vzvod.entity.Shift;
 import com.company.vzvod.entity.TypeOfShift;
@@ -106,6 +107,13 @@ class TodayShiftDashboardServiceDayTest {
                 .query("select e from Shift e where e.date in :dates")
                 .parameter("dates", List.of(day, day.plusDays(1)))
                 .list();
-        shifts.forEach(dataManager::remove);
+        for (Shift shift : shifts) {
+            dataManager.load(EmployeeShiftIndicator.class)
+                    .query("select e from EmployeeShiftIndicator e where e.shift.id = :id")
+                    .parameter("id", shift.getId())
+                    .list()
+                    .forEach(dataManager::remove);
+            dataManager.remove(shift);
+        }
     }
 }

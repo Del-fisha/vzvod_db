@@ -1,12 +1,12 @@
 package com.company.vzvod.service;
 
 import com.company.vzvod.dashboard.stats.*;
-import com.company.vzvod.entity.AdministrativeViolation;
 import com.company.vzvod.entity.ArticleOfAdministrative;
 import com.company.vzvod.entity.Department;
 import com.company.vzvod.entity.ServiceInfo;
 import com.company.vzvod.entity.TypeOfCriminal;
 import com.company.vzvod.entity.User;
+import com.company.vzvod.shift.ShiftIndicatorKeys;
 import io.jmix.core.DataManager;
 import io.jmix.core.FluentValueLoader;
 import org.springframework.lang.Nullable;
@@ -29,9 +29,14 @@ import java.util.UUID;
 public class DashboardStatisticsService {
 
     private final DataManager dataManager;
+    private final ShiftIndicatorLedgerService shiftIndicatorLedgerService;
 
-    public DashboardStatisticsService(DataManager dataManager) {
+    public DashboardStatisticsService(
+            DataManager dataManager,
+            ShiftIndicatorLedgerService shiftIndicatorLedgerService
+    ) {
         this.dataManager = dataManager;
+        this.shiftIndicatorLedgerService = shiftIndicatorLedgerService;
     }
 
     public StatsResult loadStats(StatsQuery query) {
@@ -146,25 +151,12 @@ public class DashboardStatisticsService {
         if (!query.administrativeArticleIds().isEmpty() && articlesFilter.isEmpty()) {
             return 0;
         }
-        String jpql = """
-                select v from AdministrativeViolation v
-                join v.shift s
-                join s.units u
-                where u.id = :svcInfoPk
-                  and s.date >= :from and s.date <= :to
-                """;
-        List<AdministrativeViolation> list = dataManager.load(AdministrativeViolation.class)
-                .query(jpql)
-                .parameter("svcInfoPk", si.getId())
-                .parameter("from", from)
-                .parameter("to", to)
-                .list();
         if (articlesFilter.isEmpty()) {
-            return list.size();
+            return shiftIndicatorLedgerService.sumEmployeePrefix(
+                    si.getId(), from, to, ShiftIndicatorKeys.ADMIN_PREFIX);
         }
-        return list.stream()
-                .filter(v -> v.getArticle() != null && articlesFilter.contains(v.getArticle()))
-                .count();
+        List<String> keys = articlesFilter.stream().map(ShiftIndicatorKeys::admin).toList();
+        return shiftIndicatorLedgerService.sumEmployeeKeys(si.getId(), from, to, keys);
     }
 
     private long countAdministrativeDistinctViolationsForDepartment(UUID departmentId, LocalDate from, LocalDate to, StatsQuery query) {
@@ -172,61 +164,34 @@ public class DashboardStatisticsService {
         if (!query.administrativeArticleIds().isEmpty() && articlesFilter.isEmpty()) {
             return 0;
         }
-        String jpql = """
-                select distinct v.id as vid
-                from AdministrativeViolation v
-                join v.shift s
-                join s.units u
-                where u.department.id = :dep
-                  and s.date >= :from and s.date <= :to
-                """ + (articlesFilter.isEmpty() ? "" : " and v.article in :arts ");
-        var loader = dataManager.loadValues(jpql)
-                .properties("vid")
-                .parameter("dep", departmentId)
-                .parameter("from", from)
-                .parameter("to", to);
-        if (!articlesFilter.isEmpty()) {
-            loader.parameter("arts", articlesFilter);
+        if (articlesFilter.isEmpty()) {
+            return shiftIndicatorLedgerService.sumDepartmentPrefix(
+                    departmentId, from, to, ShiftIndicatorKeys.ADMIN_PREFIX);
         }
-        return loader.list().size();
+        List<String> keys = articlesFilter.stream().map(ShiftIndicatorKeys::admin).toList();
+        return shiftIndicatorLedgerService.sumDepartmentKeys(departmentId, from, to, keys);
     }
 
     private long countCriminal(ServiceInfo si, LocalDate from, LocalDate to, StatsQuery query) {
-        String jpql = """
-                select count(v)
-                from CriminalViolation v join v.shift s join s.units u
-                where u.id = :svcInfoPk
-                  and s.date >= :from and s.date <= :to
-                """ + (query.criminalTypeIds().isEmpty() ? "" : " and v.type in :types ");
-        var loader = dataManager.loadValue(jpql, Long.class)
-                .parameter("svcInfoPk", si.getId())
-                .parameter("from", from)
-                .parameter("to", to);
-        if (!query.criminalTypeIds().isEmpty()) {
-            loader.parameter("types", query.criminalTypeIds().stream().toList());
+        if (query.criminalTypeIds().isEmpty()) {
+            return shiftIndicatorLedgerService.sumEmployeePrefix(
+                    si.getId(), from, to, ShiftIndicatorKeys.CRIMINAL_PREFIX);
         }
-        Long v = loader.one();
-        return v == null ? 0L : v;
+        List<String> keys = query.criminalTypeIds().stream()
+                .map(id -> ShiftIndicatorKeys.CRIMINAL_PREFIX + id)
+                .toList();
+        return shiftIndicatorLedgerService.sumEmployeeKeys(si.getId(), from, to, keys);
     }
 
     private long countCriminalDistinctViolationsForDepartment(UUID departmentId, LocalDate from, LocalDate to, StatsQuery query) {
-        String jpql = """
-                select distinct v.id as vid
-                from CriminalViolation v
-                join v.shift s
-                join s.units u
-                where u.department.id = :dep
-                  and s.date >= :from and s.date <= :to
-                """ + (query.criminalTypeIds().isEmpty() ? "" : " and v.type in :types ");
-        var loader = dataManager.loadValues(jpql)
-                .properties("vid")
-                .parameter("dep", departmentId)
-                .parameter("from", from)
-                .parameter("to", to);
-        if (!query.criminalTypeIds().isEmpty()) {
-            loader.parameter("types", query.criminalTypeIds().stream().toList());
+        if (query.criminalTypeIds().isEmpty()) {
+            return shiftIndicatorLedgerService.sumDepartmentPrefix(
+                    departmentId, from, to, ShiftIndicatorKeys.CRIMINAL_PREFIX);
         }
-        return loader.list().size();
+        List<String> keys = query.criminalTypeIds().stream()
+                .map(id -> ShiftIndicatorKeys.CRIMINAL_PREFIX + id)
+                .toList();
+        return shiftIndicatorLedgerService.sumDepartmentKeys(departmentId, from, to, keys);
     }
 
     /**
@@ -247,41 +212,11 @@ public class DashboardStatisticsService {
     }
 
     private long sumIbdr(ServiceInfo si, LocalDate from, LocalDate to) {
-        String jpql = """
-                select coalesce(sum(coalesce(s.ibdr, 0)), 0)
-                from Shift s join s.units u
-                where u.id = :svcInfoPk
-                  and s.date >= :from and s.date <= :to
-                """;
-        Long v = dataManager.loadValue(jpql, Long.class)
-                .parameter("svcInfoPk", si.getId())
-                .parameter("from", from)
-                .parameter("to", to)
-                .one();
-        return v == null ? 0L : v;
+        return shiftIndicatorLedgerService.sumEmployeeKey(si.getId(), from, to, ShiftIndicatorKeys.IBDR);
     }
 
     private long sumIbdrDistinctShiftsForDepartment(UUID departmentId, LocalDate from, LocalDate to) {
-        // В Shift.ibdr хранится итог по наряду — суммируем один раз на Shift.
-        String jpql = """
-                select distinct s.id as sid, coalesce(s.ibdr, 0) as v
-                from Shift s
-                join s.units u
-                where u.department.id = :dep
-                  and s.date >= :from and s.date <= :to
-                """;
-        return dataManager.loadValues(jpql)
-                .properties("sid", "v")
-                .parameter("dep", departmentId)
-                .parameter("from", from)
-                .parameter("to", to)
-                .list()
-                .stream()
-                .mapToLong(r -> {
-                    Number v = (Number) r.getValue("v");
-                    return v == null ? 0L : v.longValue();
-                })
-                .sum();
+        return shiftIndicatorLedgerService.sumDepartmentKey(departmentId, from, to, ShiftIndicatorKeys.IBDR);
     }
 
     private List<Bucket> buildBuckets(StatsQuery query, OverallRange overall, LocalDate ref) {

@@ -13,7 +13,9 @@ import com.company.vzvod.dashboard.todayshift.RouteDetailsRow;
 import com.company.vzvod.dashboard.todayshift.ShiftRouteRow;
 import com.company.vzvod.dashboard.todayshift.TodayShiftDashboardSnapshot;
 import com.company.vzvod.entity.*;
+import com.company.vzvod.shift.ShiftIndicatorKeys;
 import com.company.vzvod.util.EmployeeOrdering;
+import io.jmix.core.security.SystemAuthenticator;
 import io.jmix.core.DataManager;
 import io.jmix.core.UnconstrainedDataManager;
 import org.springframework.context.MessageSource;
@@ -60,17 +62,26 @@ public class TodayShiftDashboardService {
     private final UnconstrainedDataManager unconstrainedDataManager;
     private final MessageSource messageSource;
     private final RouteCheckService routeCheckService;
+    private final ShiftIndicatorLedgerService shiftIndicatorLedgerService;
+    private final AllTodayShiftsSyncService allTodayShiftsSyncService;
+    private final SystemAuthenticator systemAuthenticator;
 
     public TodayShiftDashboardService(
             DataManager dataManager,
             UnconstrainedDataManager unconstrainedDataManager,
             MessageSource messageSource,
-            RouteCheckService routeCheckService
+            RouteCheckService routeCheckService,
+            ShiftIndicatorLedgerService shiftIndicatorLedgerService,
+            AllTodayShiftsSyncService allTodayShiftsSyncService,
+            SystemAuthenticator systemAuthenticator
     ) {
         this.dataManager = dataManager;
         this.unconstrainedDataManager = unconstrainedDataManager;
         this.messageSource = messageSource;
         this.routeCheckService = routeCheckService;
+        this.shiftIndicatorLedgerService = shiftIndicatorLedgerService;
+        this.allTodayShiftsSyncService = allTodayShiftsSyncService;
+        this.systemAuthenticator = systemAuthenticator;
     }
 
     @Transactional(readOnly = true)
@@ -90,6 +101,7 @@ public class TodayShiftDashboardService {
      */
     @Transactional(readOnly = true)
     public TodayShiftDashboardSnapshot loadSnapshot(LocalDate operationalDate, Dep department) {
+        ensureOperationalDay(operationalDate, department);
         List<Shift> shifts = loadShifts(operationalDate, department);
 
         List<ShiftRouteRow> routes = new ArrayList<>();
@@ -162,6 +174,7 @@ public class TodayShiftDashboardService {
      */
     @Transactional(readOnly = true)
     public BotTodayDashboardResponse loadBotDashboard(LocalDate operationalDate, Dep department) {
+        ensureOperationalDay(operationalDate, department);
         // Мобильный/бот API не устанавливает Spring Security Authentication (доступ проверяется в контроллерах
         // по X-Api-Key/X-Mobile-Token), поэтому используем UnconstrainedDataManager вместо обычного DataManager,
         // который требует аутентифицированного пользователя для проверки прав доступа.
@@ -364,7 +377,7 @@ public class TodayShiftDashboardService {
         LocalDate monthEnd = operationalDate.withDayOfMonth(operationalDate.lengthOfMonth());
         LocalDate yearStart = operationalDate.withDayOfYear(1);
         LocalDate yearEnd = operationalDate.withMonth(12).withDayOfMonth(31);
-        List<Shift> periodShifts = loadPeriodShifts(yearStart, yearEnd);
+        List<Shift> periodShifts = List.of();
 
         List<PeriodMetricRow> rows = new ArrayList<>();
         rows.add(metricRow("period.hotPursuit", false, department, operationalDate, operationalDate,
@@ -560,132 +573,30 @@ public class TodayShiftDashboardService {
             Set<ArticleOfAdministrative> articles,
             Impact impact
     ) {
-        if (department == null) {
+        if (department == null || kind == PeriodCountKind.MINORS) {
             return 0;
         }
-        return switch (kind) {
-            case CRIMINAL_TYPE -> countCriminalViolations(periodShifts, department, from, to, criminalType);
-            case ADMIN_ARTICLE -> countAdministrativeViolations(periodShifts, department, from, to, Set.of(article));
-            case ADMIN_ARTICLES -> countAdministrativeViolations(periodShifts, department, from, to, articles);
-            case STATEMENTS -> sumShiftField(periodShifts, department, from, to, ShiftScalarField.STATEMENTS);
-            case IBDR -> sumShiftField(periodShifts, department, from, to, ShiftScalarField.IBDR);
-            case CLAIMS -> sumShiftField(periodShifts, department, from, to, ShiftScalarField.CLAIMS);
-            case IMPACT -> countImpactViolations(periodShifts, department, from, to, impact);
-            case MINORS -> 0;
+        List<String> keys = switch (kind) {
+            case CRIMINAL_TYPE -> List.of(ShiftIndicatorKeys.criminal(criminalType));
+            case ADMIN_ARTICLE -> List.of(ShiftIndicatorKeys.admin(article));
+            case ADMIN_ARTICLES -> articles == null
+                    ? List.of()
+                    : articles.stream().map(ShiftIndicatorKeys::admin).toList();
+            case STATEMENTS -> List.of(ShiftIndicatorKeys.STATEMENTS);
+            case IBDR -> List.of(ShiftIndicatorKeys.IBDR);
+            case CLAIMS -> List.of(ShiftIndicatorKeys.CLAIMS);
+            case IMPACT -> List.of(ShiftIndicatorKeys.impact(impact));
+            case MINORS -> List.of();
         };
+        return shiftIndicatorLedgerService.sumDay(department, from, to, keys);
     }
 
-    private List<Shift> loadPeriodShifts(LocalDate from, LocalDate to) {
-        return dataManager.load(Shift.class)
-                .query("select s from Shift s where s.date >= :from and s.date <= :to")
-                .parameter("from", from)
-                .parameter("to", to)
-                .fetchPlan(f -> f
-                        .add("date")
-                        .add("departmentToday")
-                        .add("countOfStatements")
-                        .add("countOfClaims")
-                        .add("ibdr")
-                        .add("administrativeViolations", av -> av.add("article").add("impact"))
-                        .add("criminalViolations", cv -> cv.add("type").add("impact")))
-                .list();
-    }
-
-    private static boolean matchesShift(Shift shift, Dep department, LocalDate from, LocalDate to) {
-        if (shift == null || shift.getDate() == null) {
-            return false;
+    private void ensureOperationalDay(LocalDate operationalDate, Dep department) {
+        if (operationalDate == null || department == null) {
+            return;
         }
-        if (!department.equals(shift.getDepartmentToday())) {
-            return false;
-        }
-        return !shift.getDate().isBefore(from) && !shift.getDate().isAfter(to);
-    }
-
-    private static int countCriminalViolations(
-            List<Shift> shifts,
-            Dep department,
-            LocalDate from,
-            LocalDate to,
-            TypeOfCriminal type
-    ) {
-        int count = 0;
-        for (Shift shift : shifts) {
-            if (!matchesShift(shift, department, from, to)) {
-                continue;
-            }
-            count += countCriminalType(shift, type);
-        }
-        return count;
-    }
-
-    private static int countAdministrativeViolations(
-            List<Shift> shifts,
-            Dep department,
-            LocalDate from,
-            LocalDate to,
-            Set<ArticleOfAdministrative> articles
-    ) {
-        int count = 0;
-        for (Shift shift : shifts) {
-            if (!matchesShift(shift, department, from, to)) {
-                continue;
-            }
-            count += countAdminArticles(shift, articles);
-        }
-        return count;
-    }
-
-    private static int countImpactViolations(
-            List<Shift> shifts,
-            Dep department,
-            LocalDate from,
-            LocalDate to,
-            Impact impact
-    ) {
-        int count = 0;
-        for (Shift shift : shifts) {
-            if (!matchesShift(shift, department, from, to)) {
-                continue;
-            }
-            Set<AdministrativeViolation> administrative = shift.getAdministrativeViolations();
-            if (administrative != null) {
-                for (AdministrativeViolation violation : administrative) {
-                    if (impact.equals(violation.getImpact())) {
-                        count++;
-                    }
-                }
-            }
-            Set<CriminalViolation> criminal = shift.getCriminalViolations();
-            if (criminal != null) {
-                for (CriminalViolation violation : criminal) {
-                    if (impact.equals(violation.getImpact())) {
-                        count++;
-                    }
-                }
-            }
-        }
-        return count;
-    }
-
-    private static int sumShiftField(
-            List<Shift> shifts,
-            Dep department,
-            LocalDate from,
-            LocalDate to,
-            ShiftScalarField field
-    ) {
-        int sum = 0;
-        for (Shift shift : shifts) {
-            if (!matchesShift(shift, department, from, to)) {
-                continue;
-            }
-            sum += switch (field) {
-                case STATEMENTS -> nullableInt(shift.getCountOfStatements());
-                case IBDR -> nullableInt(shift.getIbdr());
-                case CLAIMS -> nullableInt(shift.getCountOfClaims());
-            };
-        }
-        return sum;
+        systemAuthenticator.runWithSystem(() ->
+                allTodayShiftsSyncService.ensureExists(operationalDate, department));
     }
 
     private List<Shift> loadShifts(LocalDate operationalDate, Dep department) {
@@ -838,11 +749,5 @@ public class TodayShiftDashboardService {
         CLAIMS,
         IMPACT,
         MINORS
-    }
-
-    private enum ShiftScalarField {
-        STATEMENTS,
-        IBDR,
-        CLAIMS
     }
 }

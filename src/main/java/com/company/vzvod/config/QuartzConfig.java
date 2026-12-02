@@ -1,6 +1,7 @@
 package com.company.vzvod.config;
 
 import com.company.vzvod.job.BotTelegramBindingDailyReconciliationJob;
+import com.company.vzvod.job.OperationalDayEnsureJob;
 import com.company.vzvod.job.PenaltyExpirationDailyJob;
 import com.company.vzvod.job.ServiceInfoVocationStatusDailySyncJob;
 import com.company.vzvod.job.ServiceInfoYearlyRecalcJob;
@@ -96,6 +97,27 @@ public class QuartzConfig {
                 .withSchedule(
                         // После синхронизации статусов отпусков: снять устаревшие привязки Telegram.
                         cronSchedule("0 10 0 ? * *")
+                                .inTimeZone(TimeZone.getTimeZone("Europe/Moscow"))
+                )
+                .build();
+    }
+
+    @Bean
+    public JobDetail operationalDayEnsureJobDetail() {
+        return newJob(OperationalDayEnsureJob.class)
+                .withIdentity("operationalDayEnsure")
+                .storeDurably()
+                .build();
+    }
+
+    @Bean
+    public Trigger operationalDayEnsureTrigger(JobDetail operationalDayEnsureJobDetail) {
+        return newTrigger()
+                .forJob(operationalDayEnsureJobDetail)
+                .withIdentity("operationalDayEnsureTrigger")
+                .withSchedule(
+                        // После границы операционных суток (04:00): строка общей смены есть даже без нарядов.
+                        cronSchedule("0 5 4 ? * *")
                                 .inTimeZone(TimeZone.getTimeZone("Europe/Moscow"))
                 )
                 .build();

@@ -18,13 +18,16 @@ public class AllTodayShiftsBackfillRunner implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(AllTodayShiftsBackfillRunner.class);
 
     private final AllTodayShiftsSyncService syncService;
+    private final ShiftIndicatorLedgerService ledgerService;
     private final SystemAuthenticator systemAuthenticator;
 
     public AllTodayShiftsBackfillRunner(
             AllTodayShiftsSyncService syncService,
+            ShiftIndicatorLedgerService ledgerService,
             SystemAuthenticator systemAuthenticator
     ) {
         this.syncService = syncService;
+        this.ledgerService = ledgerService;
         this.systemAuthenticator = systemAuthenticator;
     }
 
@@ -36,6 +39,8 @@ public class AllTodayShiftsBackfillRunner implements ApplicationRunner {
             if (created > 0) {
                 log.info("AllTodayShifts backfill: created {} row(s)", created);
             }
+            int shifts = ledgerService.rebuildAll();
+            log.info("Shift indicators rebuilt from {} shift(s)", shifts);
         } finally {
             systemAuthenticator.end();
         }

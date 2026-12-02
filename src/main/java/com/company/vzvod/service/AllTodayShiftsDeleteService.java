@@ -1,9 +1,9 @@
 package com.company.vzvod.service;
 
 import com.company.vzvod.entity.AdministrativeViolation;
-import com.company.vzvod.entity.AllTodayShifts;
 import com.company.vzvod.entity.CriminalViolation;
 import com.company.vzvod.entity.Dep;
+import com.company.vzvod.entity.EmployeeShiftIndicator;
 import com.company.vzvod.entity.RouteCheck;
 import com.company.vzvod.entity.Shift;
 import io.jmix.core.DataManager;
@@ -15,7 +15,6 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -30,7 +29,7 @@ public class AllTodayShiftsDeleteService {
 
     /**
      * Удаляет все смены операционного дня (и связанные проверки/нарушения).
-     * Строка {@link AllTodayShifts} убирается, когда смен не остаётся.
+     * Строка {@link AllTodayShifts} остаётся: общая смена есть и в сутки без нарядов.
      */
     @Transactional
     public void deleteDay(LocalDate date, Dep department) {
@@ -52,7 +51,6 @@ public class AllTodayShiftsDeleteService {
         }
 
         Set<UUID> shiftIds = new HashSet<>();
-        Set<String> dayKeys = new HashSet<>();
         SaveContext saveContext = new SaveContext();
 
         for (Shift shift : shifts) {
@@ -61,21 +59,15 @@ public class AllTodayShiftsDeleteService {
             }
             Shift loaded = dataManager.load(Shift.class)
                     .id(shift.getId())
-                    .fetchPlan(f -> f.add("date").add("departmentToday"))
                     .optional()
                     .orElse(null);
             if (loaded == null || !shiftIds.add(loaded.getId())) {
                 continue;
             }
 
-            LocalDate date = loaded.getDate();
-            Dep department = loaded.getDepartmentToday();
-            if (date != null && department != null) {
-                dayKeys.add(dayKey(date, department));
-            }
-
             removeViolations(loaded.getId(), saveContext);
             removeRouteChecks(loaded.getId(), saveContext);
+            removeEmployeeIndicators(loaded.getId(), saveContext);
             saveContext.removing(loaded);
         }
 
@@ -84,7 +76,6 @@ public class AllTodayShiftsDeleteService {
         }
 
         dataManager.save(saveContext);
-        removeEmptyDays(dayKeys);
     }
 
     private void removeViolations(UUID shiftId, SaveContext saveContext) {
@@ -109,35 +100,11 @@ public class AllTodayShiftsDeleteService {
                 .forEach(saveContext::removing);
     }
 
-    private void removeEmptyDays(Set<String> dayKeys) {
-        for (String key : dayKeys) {
-            String[] parts = key.split("\\|", 2);
-            LocalDate date = LocalDate.parse(parts[0]);
-            Dep department = Dep.fromId(Integer.valueOf(parts[1]));
-            if (department == null) {
-                continue;
-            }
-
-            Long remaining = dataManager.loadValue(
-                            "select count(e) from Shift e where e.date = :date and e.departmentToday = :department",
-                            Long.class)
-                    .parameter("date", date)
-                    .parameter("department", department.getId())
-                    .one();
-            if (remaining != null && remaining > 0) {
-                continue;
-            }
-
-            dataManager.load(AllTodayShifts.class)
-                    .query("select e from AllTodayShifts e where e.date = :date and e.department = :department")
-                    .parameter("date", date)
-                    .parameter("department", department.getId())
-                    .list()
-                    .forEach(dataManager::remove);
-        }
-    }
-
-    private static String dayKey(LocalDate date, Dep department) {
-        return date + "|" + Objects.requireNonNull(department.getId());
+    private void removeEmployeeIndicators(UUID shiftId, SaveContext saveContext) {
+        dataManager.load(EmployeeShiftIndicator.class)
+                .query("select e from EmployeeShiftIndicator e where e.shift.id = :shiftId")
+                .parameter("shiftId", shiftId)
+                .list()
+                .forEach(saveContext::removing);
     }
 }

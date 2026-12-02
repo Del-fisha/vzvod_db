@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="2026-12-02-180000-1" author="cursor">
+        <createTable tableName="DAY_SHIFT_INDICATOR">
+            <column name="ID" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="DAY_SHIFT_ID" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="METRIC_KEY" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="AMOUNT" type="int">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="DAY_SHIFT_INDICATOR"
+                                 baseColumnNames="DAY_SHIFT_ID"
+                                 constraintName="FK_DAY_SHIFT_IND_DAY"
+                                 referencedTableName="ALL_TODAY_SHIFTS"
+                                 referencedColumnNames="ID"/>
+        <createIndex tableName="DAY_SHIFT_INDICATOR" indexName="IDX_DAY_SHIFT_IND_DAY">
+            <column name="DAY_SHIFT_ID"/>
+        </createIndex>
+        <addUniqueConstraint tableName="DAY_SHIFT_INDICATOR"
+                             columnNames="DAY_SHIFT_ID, METRIC_KEY"
+                             constraintName="UK_DAY_SHIFT_IND"/>
+    </changeSet>
+
+    <changeSet id="2026-12-02-180000-2" author="cursor">
+        <createTable tableName="EMPLOYEE_SHIFT_INDICATOR">
+            <column name="ID" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="SHIFT_ID" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="SERVICE_INFO_ID" type="uuid">
+                <constraints nullable="false"/>
+            </column>
+            <column name="METRIC_KEY" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="AMOUNT" type="int">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="EMPLOYEE_SHIFT_INDICATOR"
+                                 baseColumnNames="SHIFT_ID"
+                                 constraintName="FK_EMP_SHIFT_IND_SHIFT"
+                                 referencedTableName="SHIFT"
+                                 referencedColumnNames="ID"/>
+        <addForeignKeyConstraint baseTableName="EMPLOYEE_SHIFT_INDICATOR"
+                                 baseColumnNames="SERVICE_INFO_ID"
+                                 constraintName="FK_EMP_SHIFT_IND_SI"
+                                 referencedTableName="SERVICE_INFO"
+                                 referencedColumnNames="ID"/>
+        <createIndex tableName="EMPLOYEE_SHIFT_INDICATOR" indexName="IDX_EMP_SHIFT_IND_SHIFT">
+            <column name="SHIFT_ID"/>
+        </createIndex>
+        <createIndex tableName="EMPLOYEE_SHIFT_INDICATOR" indexName="IDX_EMP_SHIFT_IND_SI">
+            <column name="SERVICE_INFO_ID"/>
+        </createIndex>
+        <addUniqueConstraint tableName="EMPLOYEE_SHIFT_INDICATOR"
+                             columnNames="SHIFT_ID, SERVICE_INFO_ID, METRIC_KEY"
+                             constraintName="UK_EMP_SHIFT_IND"/>
+    </changeSet>
+
+</databaseChangeLog>

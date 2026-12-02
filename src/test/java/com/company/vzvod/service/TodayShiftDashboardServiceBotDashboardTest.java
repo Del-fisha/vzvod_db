@@ -22,7 +22,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
@@ -45,6 +44,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -65,11 +65,32 @@ class TodayShiftDashboardServiceBotDashboardTest {
     @Mock
     private RouteCheckService routeCheckService;
 
-    @InjectMocks
+    @Mock
+    private ShiftIndicatorLedgerService shiftIndicatorLedgerService;
+
+    @Mock
+    private AllTodayShiftsSyncService allTodayShiftsSyncService;
+
+    @Mock
+    private io.jmix.core.security.SystemAuthenticator systemAuthenticator;
+
     private TodayShiftDashboardService service;
 
     @BeforeEach
     void stubMessages() {
+        service = new TodayShiftDashboardService(
+                dataManager,
+                unconstrainedDataManager,
+                messageSource,
+                routeCheckService,
+                shiftIndicatorLedgerService,
+                allTodayShiftsSyncService,
+                systemAuthenticator
+        );
+        lenient().doAnswer(invocation -> {
+            invocation.getArgument(0, Runnable.class).run();
+            return null;
+        }).when(systemAuthenticator).runWithSystem(any(Runnable.class));
         lenient().when(messageSource.getMessage(anyString(), isNull(), any(Locale.class)))
                 .thenAnswer(invocation -> {
                     String code = invocation.getArgument(0);

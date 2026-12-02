@@ -149,6 +149,22 @@ public interface PolicemanRole {
     void allTodayShiftsRead();
 
     @EntityAttributePolicy(
+            entityClass = DayShiftIndicator.class,
+            attributes = {"id", "dayShift", "metricKey", "amount"},
+            action = EntityAttributePolicyAction.VIEW
+    )
+    @EntityPolicy(entityClass = DayShiftIndicator.class, actions = {EntityPolicyAction.READ})
+    void dayShiftIndicatorRead();
+
+    @EntityAttributePolicy(
+            entityClass = EmployeeShiftIndicator.class,
+            attributes = {"id", "shift", "serviceInfo", "metricKey", "amount"},
+            action = EntityAttributePolicyAction.VIEW
+    )
+    @EntityPolicy(entityClass = EmployeeShiftIndicator.class, actions = {EntityPolicyAction.READ})
+    void employeeShiftIndicatorRead();
+
+    @EntityAttributePolicy(
             entityClass = Vocation.class,
             attributes = {
                     "id",

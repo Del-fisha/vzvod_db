@@ -1,7 +1,9 @@
 package com.company.vzvod.service;
 
 import com.company.vzvod.entity.AllTodayShifts;
+import com.company.vzvod.entity.DayShiftIndicator;
 import com.company.vzvod.entity.Dep;
+import com.company.vzvod.entity.EmployeeShiftIndicator;
 import com.company.vzvod.entity.NumberOfShift;
 import com.company.vzvod.entity.Shift;
 import com.company.vzvod.entity.TypeOfShift;
@@ -129,12 +131,26 @@ class AllTodayShiftsSyncServiceTest {
                 .query("select e from Shift e where e.date in :dates")
                 .parameter("dates", List.of(dayA, dayB))
                 .list();
-        shifts.forEach(s -> dataManager.remove(s));
+        shifts.forEach(shift -> {
+            dataManager.load(EmployeeShiftIndicator.class)
+                    .query("select e from EmployeeShiftIndicator e where e.shift.id = :id")
+                    .parameter("id", shift.getId())
+                    .list()
+                    .forEach(dataManager::remove);
+            dataManager.remove(shift);
+        });
 
         List<AllTodayShifts> days = dataManager.load(AllTodayShifts.class)
                 .query("select e from AllTodayShifts e where e.date in :dates")
                 .parameter("dates", List.of(dayA, dayB))
                 .list();
-        days.forEach(d -> dataManager.remove(d));
+        for (AllTodayShifts day : days) {
+            dataManager.load(DayShiftIndicator.class)
+                    .query("select e from DayShiftIndicator e where e.dayShift.id = :id")
+                    .parameter("id", day.getId())
+                    .list()
+                    .forEach(dataManager::remove);
+            dataManager.remove(day);
+        }
     }
 }
