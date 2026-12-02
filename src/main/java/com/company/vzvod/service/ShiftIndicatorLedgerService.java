@@ -93,7 +93,8 @@ public class ShiftIndicatorLedgerService {
     }
 
     /**
-     * Строка операционных суток для обоих отделений. Показатели остаются пустыми, пока нет нарядов.
+     * Строка операционных суток только для отделения, которое по графику работает в этот день.
+     * Показатели остаются пустыми, пока нет нарядов.
      */
     @Transactional
     public void ensureOperationalDay(LocalDateTime wallClock) {
@@ -101,8 +102,45 @@ public class ShiftIndicatorLedgerService {
                 wallClock,
                 java.time.ZoneId.of("Europe/Moscow")
         );
-        dayShiftSyncService.ensureExists(operationalDate, Dep.FIRST);
-        dayShiftSyncService.ensureExists(operationalDate, Dep.SECOND);
+        dayShiftSyncService.ensureExists(operationalDate, DepartmentConverter.departmentFromDate(operationalDate));
+        removeUnscheduledEmptyDays();
+    }
+
+    /**
+     * Убирает пустые сутки чужого отделения. Такое отделение не работает в этот день,
+     * и нарядов в строке нет.
+     */
+    @Transactional
+    public int removeUnscheduledEmptyDays() {
+        List<AllTodayShifts> days = dataManager.load(AllTodayShifts.class).all().list();
+        int removed = 0;
+        for (AllTodayShifts day : days) {
+            if (day.getDate() == null || day.getDepartment() == null) {
+                continue;
+            }
+            Dep scheduled = DepartmentConverter.departmentFromDate(day.getDate());
+            if (scheduled != null && scheduled.equals(day.getDepartment())) {
+                continue;
+            }
+            Long shiftCount = dataManager.loadValue("""
+                            select count(s) from Shift s
+                            where s.date = :date and s.departmentToday = :dep
+                            """, Long.class)
+                    .parameter("date", day.getDate())
+                    .parameter("dep", day.getDepartment().getId())
+                    .one();
+            if (shiftCount != null && shiftCount > 0) {
+                continue;
+            }
+            List<DayShiftIndicator> indicators = dataManager.load(DayShiftIndicator.class)
+                    .query("select e from DayShiftIndicator e where e.dayShift.id = :id")
+                    .parameter("id", day.getId())
+                    .list();
+            removeAll(indicators);
+            dataManager.remove(day);
+            removed++;
+        }
+        return removed;
     }
 
     /**

@@ -134,20 +134,25 @@ class ShiftIndicatorLedgerServiceTest {
     }
 
     @Test
-    @DisplayName("общая смена создаётся и без нарядов")
-    void ensureOperationalDay_createsBothDepartments() {
+    @DisplayName("общая смена создаётся для отделения этого дня и без нарядов")
+    void ensureOperationalDay_createsScheduledDepartmentOnly() {
+        java.time.LocalDateTime noon = java.time.LocalDateTime.of(2094, 6, 2, 12, 0);
         LocalDate operational = ShiftOperationalDay.resolveOperationalDate(
-                java.time.LocalDateTime.of(2094, 6, 2, 12, 0),
+                noon,
                 java.time.ZoneId.of("Europe/Moscow")
         );
-        ledgerService.ensureOperationalDay(java.time.LocalDateTime.of(2094, 6, 2, 12, 0));
+        Dep scheduled = DepartmentConverter.departmentFromDate(operational);
+        Dep other = scheduled == Dep.FIRST ? Dep.SECOND : Dep.FIRST;
+        dataManager.save(dayRow(operational, other));
 
-        long rows = dataManager.loadValue(
-                        "select count(e) from AllTodayShifts e where e.date = :date",
-                        Long.class)
+        ledgerService.ensureOperationalDay(noon);
+
+        List<com.company.vzvod.entity.AllTodayShifts> rows = dataManager.load(com.company.vzvod.entity.AllTodayShifts.class)
+                .query("select e from AllTodayShifts e where e.date = :date")
                 .parameter("date", operational)
-                .one();
-        assertEquals(2L, rows);
+                .list();
+        assertEquals(1, rows.size());
+        assertEquals(scheduled, rows.get(0).getDepartment());
     }
 
     private List<EmployeeShiftIndicator> indicators(java.util.UUID shiftId) {
@@ -174,6 +179,13 @@ class ShiftIndicatorLedgerServiceTest {
             shift.getUnits().add(unit);
         }
         return dataManager.save(shift);
+    }
+
+    private com.company.vzvod.entity.AllTodayShifts dayRow(LocalDate date, Dep department) {
+        com.company.vzvod.entity.AllTodayShifts row = dataManager.create(com.company.vzvod.entity.AllTodayShifts.class);
+        row.setDate(date);
+        row.setDepartment(department);
+        return row;
     }
 
     private Department saveDepartment(int number) {
