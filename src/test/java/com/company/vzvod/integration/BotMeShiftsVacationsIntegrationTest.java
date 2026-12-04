@@ -523,8 +523,8 @@ class BotMeShiftsVacationsIntegrationTest {
     }
 
     @Test
-    @DisplayName("GET /colleagues — сначала должность, затем фамилия, отделение на порядок не влияет")
-    void colleagues_postThenLastName_ignoresPreferredDepartment() throws Exception {
+    @DisplayName("GET /colleagues — своё отделение, затем другое, внутри по фамилии; параметр department не влияет")
+    void colleagues_ownDepartmentThenOtherThenLastName() throws Exception {
         persistUserBindingOnly();
         final UUID[] commanderSi = new UUID[1];
         final UUID[] policemanSi = new UUID[1];
@@ -564,7 +564,7 @@ class BotMeShiftsVacationsIntegrationTest {
         int policemanIndex = indexOfServiceInfo(itemsPref1, policemanSi[0]);
         assertThat(commanderIndex).isGreaterThanOrEqualTo(0);
         assertThat(policemanIndex).isGreaterThanOrEqualTo(0);
-        assertThat(commanderIndex).isLessThan(policemanIndex);
+        assertThat(policemanIndex).isLessThan(commanderIndex);
         JsonNode commander = itemByServiceInfo(itemsPref1, commanderSi[0]);
         assertThat(commander.get("post").asText()).isEqualTo(Post.COM_OTD.getId());
         assertThat(commander.get("department").asInt()).isEqualTo(2);
@@ -576,9 +576,9 @@ class BotMeShiftsVacationsIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode itemsPref2 = objectMapper.readTree(preferredSecond.getResponse().getContentAsString()).get("items");
-        assertThat(indexOfServiceInfo(itemsPref2, commanderSi[0]))
+        assertThat(indexOfServiceInfo(itemsPref2, policemanSi[0]))
                 .isGreaterThanOrEqualTo(0)
-                .isLessThan(indexOfServiceInfo(itemsPref2, policemanSi[0]));
+                .isLessThan(indexOfServiceInfo(itemsPref2, commanderSi[0]));
 
         systemAuthenticator.runWithSystem(() -> {
             if (policemanUserId[0] != null) {

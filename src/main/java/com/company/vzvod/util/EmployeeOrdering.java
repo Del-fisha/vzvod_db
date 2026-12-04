@@ -1,5 +1,6 @@
 package com.company.vzvod.util;
 
+import com.company.vzvod.entity.Department;
 import com.company.vzvod.entity.Post;
 import com.company.vzvod.entity.Rank;
 import com.company.vzvod.entity.ServiceInfo;
@@ -45,6 +46,20 @@ public final class EmployeeOrdering {
                 .thenComparing(u -> lastNameKey(u), Comparator.nullsLast(String::compareTo));
     }
 
+    /**
+     * Выбор напарника: своё отделение, затем другое, затем без отделения.
+     * Внутри группы — фамилия. {@code myDepartment} — 1 или 2, иначе группы «своё» нет.
+     */
+    public static Comparator<User> partnerPickOrder(Integer myDepartment) {
+        Integer mine = myDepartment != null && (myDepartment == 1 || myDepartment == 2)
+                ? myDepartment
+                : null;
+        return Comparator
+                .comparingInt((User u) -> partnerDepartmentGroup(u, mine))
+                .thenComparing(u -> lastNameKey(u), Comparator.nullsLast(String::compareTo))
+                .thenComparing(u -> firstNameKey(u), Comparator.nullsLast(String::compareTo));
+    }
+
     public static String postSortKey(ServiceInfo si) {
         return postKey(si);
     }
@@ -80,5 +95,38 @@ public final class EmployeeOrdering {
             return null;
         }
         return user.getLastName().trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String firstNameKey(User user) {
+        if (user == null || user.getFirstName() == null) {
+            return null;
+        }
+        return user.getFirstName().trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static int partnerDepartmentGroup(User user, Integer mine) {
+        Integer number = departmentNumber(user);
+        if (number == null) {
+            return 2;
+        }
+        if (mine != null && mine.equals(number)) {
+            return 0;
+        }
+        return 1;
+    }
+
+    private static Integer departmentNumber(User user) {
+        if (user == null || user.getServiceInfo() == null) {
+            return null;
+        }
+        Department department = user.getServiceInfo().getDepartment();
+        if (department == null) {
+            return null;
+        }
+        Integer number = department.getNumber();
+        if (number == null || (number != 1 && number != 2)) {
+            return null;
+        }
+        return number;
     }
 }

@@ -1,5 +1,6 @@
 package com.company.vzvod.util;
 
+import com.company.vzvod.entity.Department;
 import com.company.vzvod.entity.AdministrativeViolation;
 import com.company.vzvod.entity.ArticleOfAdministrative;
 import com.company.vzvod.entity.CriminalViolation;
@@ -49,6 +50,20 @@ class DirectoryListOrderTest {
         users.sort(EmployeeOrdering.userByPostThenLastName());
 
         assertEquals(List.of(seniorCommander, juniorCommander, policeman), users);
+    }
+
+    @Test
+    @DisplayName("Напарники: своё отделение, затем другое, затем без отделения, внутри фамилия")
+    void partnersByOwnDepartmentThenLastName() {
+        User otherEarly = partner("Андреев", 2);
+        User none = partner("Борисов", null);
+        User ownLate = partner("Яковлев", 1);
+        User ownEarly = partner("Сидоров", 1);
+
+        List<User> users = new ArrayList<>(List.of(otherEarly, none, ownLate, ownEarly));
+        users.sort(EmployeeOrdering.partnerPickOrder(1));
+
+        assertEquals(List.of(ownEarly, ownLate, otherEarly, none), users);
     }
 
     @Test
@@ -126,6 +141,21 @@ class DirectoryListOrderTest {
         assertEquals(List.of("b", "c"), SortedListLoader.page(all, 1, 2));
         assertEquals(List.of("c", "d"), SortedListLoader.page(all, 2, 0));
         assertEquals(List.of(), SortedListLoader.page(all, 9, 2));
+    }
+
+    private static User partner(String lastName, Integer departmentNumber) {
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        user.setLastName(lastName);
+        ServiceInfo serviceInfo = new ServiceInfo();
+        if (departmentNumber != null) {
+            Department department = new Department();
+            department.setNumber(departmentNumber);
+            serviceInfo.setDepartment(department);
+        }
+        serviceInfo.setUser(user);
+        user.setServiceInfo(serviceInfo);
+        return user;
     }
 
     private static User user(String lastName, Post post, Rank rank) {

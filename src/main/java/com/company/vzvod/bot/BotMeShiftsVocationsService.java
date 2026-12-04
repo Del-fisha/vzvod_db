@@ -41,6 +41,7 @@ import io.jmix.core.UnconstrainedDataManager;
 import org.springframework.context.MessageSource;
 import org.springframework.context.NoSuchMessageException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -68,15 +69,18 @@ public class BotMeShiftsVocationsService {
     private final UnconstrainedDataManager unconstrainedDataManager;
     private final BotActiveUserChecker activeUserChecker;
     private final MessageSource messageSource;
+    private final JdbcTemplate jdbcTemplate;
 
     public BotMeShiftsVocationsService(
             UnconstrainedDataManager unconstrainedDataManager,
             BotActiveUserChecker activeUserChecker,
-            MessageSource messageSource
+            MessageSource messageSource,
+            JdbcTemplate jdbcTemplate
     ) {
         this.unconstrainedDataManager = unconstrainedDataManager;
         this.activeUserChecker = activeUserChecker;
         this.messageSource = messageSource;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Transactional(readOnly = true)
@@ -136,8 +140,9 @@ public class BotMeShiftsVocationsService {
 
     /**
      * Сотрудники со статусом «В строю», не занятые в незавершённой смене.
-     * Сначала должность, затем фамилия.
-     * {@code preferredDepartment} оставлен в контракте API и на порядок больше не влияет.
+     * Сначала отделение текущего пользователя, затем другое, затем без отделения.
+     * Внутри группы — фамилия.
+     * {@code preferredDepartment} оставлен в контракте API и на порядок не влияет.
      */
     @Transactional(readOnly = true)
     public BotColleaguesResponse loadColleagues(UUID userId, int preferredDepartment, int page, UUID excludeShiftId) {
@@ -244,8 +249,8 @@ public class BotMeShiftsVocationsService {
             }
             available.add(u);
         }
-        available.sort(EmployeeOrdering.userByPostThenLastName()
-                .thenComparing(u -> u.getFirstName() == null ? "" : u.getFirstName(), String.CASE_INSENSITIVE_ORDER));
+        int mine = departmentNumber(me);
+        available.sort(EmployeeOrdering.partnerPickOrder(mine == 0 ? null : mine));
         return available;
     }
 
@@ -284,6 +289,7 @@ public class BotMeShiftsVocationsService {
     public BotShiftItem updateShift(UUID userId, UUID shiftId, BotShiftUpsertRequest req) {
         validateUpdate(req);
         ServiceInfo si = requireServiceInfo(userId);
+        lockShiftRow(shiftId);
         Shift shift = unconstrainedDataManager.load(Shift.class)
                 .id(shiftId)
                 .fetchPlan(f -> f
@@ -549,7 +555,17 @@ public class BotMeShiftsVocationsService {
         return delta;
     }
 
+    /**
+     * Строка наряда блокируется до конца транзакции.
+     * Иначе параллельные «ИБДР +» и «Мигрант +» сохраняют весь объект
+     * и затирают друг другу соседний счётчик.
+     */
+    private void lockShiftRow(UUID shiftId) {
+        jdbcTemplate.queryForList("select id from shift where id = ? for update", shiftId);
+    }
+
     private Shift loadOpenShiftForParticipant(UUID shiftId, UUID serviceInfoId) {
+        lockShiftRow(shiftId);
         Shift shift = unconstrainedDataManager.load(Shift.class)
                 .id(shiftId)
                 .fetchPlan(f -> f
